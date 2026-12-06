@@ -1,0 +1,139 @@
+> Branch `dev`: generated from [`docs/examples/smartsolar-mppt.md`](https://github.com/KinDR007/VictronMPPT-ESPHOME/blob/dev/docs/examples/smartsolar-mppt.md), changes made here are overwritten. [Documentation site](https://kindr007.github.io/VictronMPPT-ESPHOME/dev/examples/smartsolar-mppt/)
+
+# Solar charger (MPPT)
+
+SmartSolar and BlueSolar MPPT charge controllers.
+
+## What it shows
+
+- Panel voltage and power, battery voltage and current, load current
+- Yield today, yesterday and total, maximum power today and yesterday
+- Charging mode, tracking mode, error and off reason as numbers and text
+- Load output state as binary sensor
+- `throttle: 10s` to publish every 10 seconds
+
+## Configuration
+
+Source: [`smartsolar-mppt-esp8266-example.yaml`](https://github.com/KinDR007/VictronMPPT-ESPHOME/blob/main/smartsolar-mppt-esp8266-example.yaml)
+
+```yaml
+substitutions:
+  name: victron-mppt
+  external_components_source: github://KinDR007/VictronMPPT-ESPHOME@main
+
+esphome:
+  name: ${name}
+  friendly_name: ${name}
+  project:
+    name: "KinDR007.VictronMPPT-ESPHOME"
+    version: 2.0.0
+
+esp8266:
+  board: d1_mini
+
+external_components:
+  - source: ${external_components_source}
+    refresh: 0s
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  min_auth_mode: WPA2
+
+ota:
+  platform: esphome
+
+logger:
+  baud_rate: 0
+  esp8266_store_log_strings_in_flash: false
+
+# If you use Home Assistant please remove this `mqtt` section and uncomment the `api` component!
+# The native API has many advantages over MQTT: https://esphome.io/components/api.html#advantages-over-mqtt
+mqtt:
+  broker: !secret mqtt_host
+  username: !secret mqtt_username
+  password: !secret mqtt_password
+  id: mqtt_client
+
+# api:
+
+uart:
+  id: uart_0
+  tx_pin: D8  # Text-mode: not connected. HEX-mode: to VE.Direct RX
+  rx_pin: D7  # Connect this GPIO and GND to the MPPT charger
+  baud_rate: 19200
+  rx_buffer_size: 256
+
+victron:
+  uart_id: uart_0
+  id: victron0
+  throttle: 10s
+
+sensor:
+  - platform: victron
+    victron_id: victron0
+    max_power_yesterday:
+      name: "max power yesterday"
+    max_power_today:
+      name: "max power today"
+    yield_total:
+      name: "yield total"
+    yield_yesterday:
+      name: "yield yesterday"
+    yield_today:
+      name: "yield today"
+    panel_voltage:
+      name: "panel voltage"
+    panel_power:
+      name: "panel power"
+    battery_current:
+      name: "panel current"
+    battery_voltage:
+      name: "battery voltage"
+    day_number:
+      name: "day number"
+    charging_mode_id:
+      name: "charging mode id"
+    error_code:
+      name: "error code"
+    tracking_mode_id:
+      name: "tracking mode id"
+    load_current:
+      name: "load current"
+
+text_sensor:
+  - platform: victron
+    victron_id: victron0
+    charging_mode:
+      name: "charging mode"
+    error:
+      name: "error"
+    tracking_mode:
+      name: "tracking mode"
+    firmware_version:
+      name: "firmware version"
+    device_type:
+      name: "device type"
+    serial_number:
+      name: "serial number"
+
+binary_sensor:
+  - platform: victron
+    victron_id: victron0
+    load_state:
+      name: "load state"
+    relay_state:
+      name: "relay state"
+```
+
+## HEX-mode
+
+To read further registers and change settings such as the maximum charge current, see the [HEX-mode example](dev-examples-smartsolar-mppt-hex).
+
+## Run it
+
+```bash
+esphome run smartsolar-mppt-esp8266-example.yaml
+```
+
+See [Build & flash](dev-build-and-flash) for details and the [secrets](dev-installation#secrets) the example needs.

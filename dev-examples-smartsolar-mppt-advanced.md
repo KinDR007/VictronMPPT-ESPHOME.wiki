@@ -1,0 +1,317 @@
+> Branch `dev`: generated from [`docs/examples/smartsolar-mppt-advanced.md`](https://github.com/KinDR007/VictronMPPT-ESPHOME/blob/dev/docs/examples/smartsolar-mppt-advanced.md), changes made here are overwritten. [Documentation site](https://kindr007.github.io/VictronMPPT-ESPHOME/dev/examples/smartsolar-mppt-advanced/)
+
+# Solar charger, advanced
+
+An MPPT configuration with unit conversions, template sensors and diagnostics.
+
+## What it shows
+
+- Yields converted from Wh to kWh with `filters: multiply: 0.001`
+- Template sensors: voltage of a single cell of a 7-cell battery, battery charge estimate, PV power in percent of a 500 W array, average daily yield
+- Wi-Fi signal in dBm and percent, uptime, IP address and SSID
+- Restart switch and fallback hotspot
+
+> **Note**
+>
+> The template sensors use values of the author's setup (7 cells, 500 W array). Adjust them to your system.
+
+## Configuration
+
+Source: [`smartsolar-mppt-esp8266-example-advanced.yaml`](https://github.com/KinDR007/VictronMPPT-ESPHOME/blob/main/smartsolar-mppt-esp8266-example-advanced.yaml)
+
+```yaml
+substitutions:
+  external_components_source: github://KinDR007/VictronMPPT-ESPHOME@main
+  lower_devicename: "victron"
+  devicename: "SmartSolar_150_35"
+  config_version: "v2024.06.21"
+  wifi_fast_connect: "false"
+  accuracy: "2"
+
+esphome:
+  name: "${lower_devicename}"
+  friendly_name: ${devicename}
+  project:
+    name: "KinDR007.VictronMPPT-ESPHOME"
+    version: 2.0.0
+
+esp8266:
+  board: d1_mini
+
+external_components:
+  - source: ${external_components_source}
+    refresh: 0s
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  min_auth_mode: WPA2
+  power_save_mode: none
+  fast_connect: $wifi_fast_connect
+
+  # Enable fallback hotspot (captive portal) in case wifi connection fails
+  ap:
+    ssid: "Hotspot"
+    password: !secret wifi_password
+
+captive_portal:
+
+ota:
+  platform: esphome
+
+logger:
+  baud_rate: 0
+  # level: VERY_VERBOSE
+  esp8266_store_log_strings_in_flash: false
+
+# If you use Home Assistant please remove this `mqtt` section and uncomment the `api` component!
+# The native API has many advantages over MQTT: https://esphome.io/components/api.html#advantages-over-mqtt
+mqtt:
+  broker: !secret mqtt_host
+  username: !secret mqtt_username
+  password: !secret mqtt_password
+  id: mqtt_client
+
+# api:
+
+web_server:
+  port: 80
+
+time:
+  - platform: sntp
+
+uart:
+  id: uart_bus
+  tx_pin: D8  # Text-mode: not connected. HEX-mode: to VE.Direct RX
+  rx_pin: D7  # Connect this GPIO and GND to the MPPT charger
+  baud_rate: 19200
+  stop_bits: 1
+  data_bits: 8
+  parity: NONE
+  rx_buffer_size: 256
+
+victron:
+  id: victron0
+  uart_id: uart_bus
+  throttle: 10s
+
+sensor:
+  - platform: victron
+    victron_id: victron0
+    panel_voltage:
+      name: "Panel voltage"
+      id: pv
+    battery_voltage:
+      name: "Battery voltage"
+      id: bv
+    battery_current:
+      name: "Battery current"
+      id: bc
+    load_current:
+      name: "Load current"
+      id: load_current
+    max_power_yesterday:
+      name: "Max power yesterday"
+      id: max_power_yesterday
+    max_power_today:
+      name: "Max power today"
+      id: max_power_today
+      accuracy_decimals: ${accuracy}
+    yield_total:
+      name: "Yield total"
+      id: yield_total
+      filters:
+        # Multiplication factor from Wh to kWh is 0.001
+        - multiply: 0.001
+      unit_of_measurement: kWh
+      accuracy_decimals: ${accuracy}
+    yield_yesterday:
+      name: "Yield yesterday"
+      id: yield_yesterday
+      filters:
+        # Multiplication factor from Wh to kWh is 0.001
+        - multiply: 0.001
+      unit_of_measurement: kWh
+      accuracy_decimals: ${accuracy}
+    yield_today:
+      name: "Yield today"
+      id: yt
+      filters:
+        # Multiplication factor from Wh to kWh is 0.001
+        - multiply: 0.001
+      unit_of_measurement: kWh
+      accuracy_decimals: ${accuracy}
+    panel_power:
+      name: "Panel power"
+      id: panel_power
+    day_number:
+      name: "Day sequence number"
+      id: day_number
+      icon: "mdi:calendar-today"
+    charging_mode_id:
+      name: "Charger mode id"
+    error_code:
+      name: "Error code"
+    tracking_mode_id:
+      name: "Tracker mode id"
+
+  - platform: wifi_signal
+    name: "WiFi Signal Sensor"
+    id: rssi_sensor
+    update_interval: 15s
+
+  - platform: template
+    name: "Wifi Quality"
+    unit_of_measurement: "%"
+    accuracy_decimals: 0
+    icon: "mdi:wifi"
+    update_interval: 15s
+    lambda: |-
+        int quality;
+        const int rssi = id(rssi_sensor).state;
+        if (rssi <= -100) {
+          quality = 0;
+        } else if (rssi >= -50) {
+          quality = 100;
+        } else {
+          quality = 2 * (rssi + 100);
+        }
+        return quality;
+
+  - platform: uptime
+    name: "Uptime"
+    id: uptime_s
+    update_interval: 5s
+
+  - platform: template  # for 1 cell of battery
+    name: "Bat S1 "     # 7S pack
+    lambda: |-
+      const float cell = id(bv).state / 7;
+      // Outside the plausible range of a cell: no value
+      if (cell > 4.22 || cell < 3.2) {
+        return NAN;
+      }
+      return cell;
+
+    update_interval: 10s
+    icon: "mdi:battery"
+    unit_of_measurement: V
+    device_class: "voltage"
+    state_class: "measurement"
+    accuracy_decimals: ${accuracy}
+  - platform: template           # Battery working percent
+    name: "Bat working percent"  # cycle batt between 3,7v - 4.17v
+    lambda: |-
+      const float percent = (id(bv).state / 7 - 3.700) / (4.170 - 3.700) * 100;
+      // Far outside 0 - 100 %: implausible cell voltage
+      if (percent >= 115 || percent <= -25) {
+        return NAN;
+      }
+      return percent;
+
+    update_interval: 15s
+    icon: "mdi:battery"
+    unit_of_measurement: "%"
+    state_class: "measurement"
+    accuracy_decimals: ${accuracy}
+
+  - platform: template   # FVE percent
+    name: "FVE percent"  # 500Wp max power of my FVE grid
+    lambda: |-
+        const float percent = id(panel_power).state / 500 * 100;
+        // Outside 0 - 120 % of the peak power: implausible
+        if (percent >= 120 || percent < 0) {
+          return NAN;
+        }
+        return percent;
+    icon: "mdi:gauge"
+    unit_of_measurement: "%"
+    state_class: "measurement"
+    accuracy_decimals: ${accuracy}
+    update_interval: 15s
+
+  - platform: template   # median generated day energy
+    name: "Day median generated "  # 500Wp max power of my FVE grid
+    lambda: |-
+        // Day 0 (first day of the history) would divide by zero
+        if (!(id(day_number).state > 0)) {
+          return NAN;
+        }
+        return id(yield_total).state / id(day_number).state;
+    update_interval: 15s
+    icon: "mdi:gauge"
+    unit_of_measurement: "kWh"
+    device_class: "energy"
+    accuracy_decimals: 3
+
+text_sensor:
+  - platform: victron
+    victron_id: victron0
+    charging_mode:
+      name: "Charging Mode"
+    error:
+      name: "Error"
+    tracking_mode:
+      name: "Tracking Mode"
+    firmware_version:
+      name: "Firmware Version"
+    device_type:
+      name: "Device Type"
+
+  - platform: template
+    name: "Config Version"
+    icon: mdi:information-outline
+    lambda: |-
+      return {"${config_version}"};
+  - platform: version
+    name: "Esphome Version"
+    icon: mdi:information-outline
+  - platform: wifi_info
+    ip_address:
+      name: "IP Address"
+      icon: mdi:ip
+    ssid:
+      name: "Connected SSID"
+      icon: mdi:wifi
+    bssid:
+      name: "Connected BSSID"
+    mac_address:
+      name: "Mac Wifi Address"
+  - platform: template
+    name: "Uptime (formatted)"
+    lambda: |-
+      uint32_t dur = id(uptime_s).state;
+      int dys = 0;
+      int hrs = 0;
+      int mnts = 0;
+      if (dur > 86399) {
+        dys = trunc(dur / 86400);
+        dur = dur - (dys * 86400);
+      }
+      if (dur > 3599) {
+        hrs = trunc(dur / 3600);
+        dur = dur - (hrs * 3600);
+      }
+      if (dur > 59) {
+        mnts = trunc(dur / 60);
+        dur = dur - (mnts * 60);
+      }
+      char buffer[17];
+      sprintf(buffer, "%ud %02uh %02um %02us", dys, hrs, mnts, dur);
+      return {buffer};
+    icon: mdi:clock-start
+    update_interval: 5s
+
+switch:
+  - platform: restart
+    icon: mdi:reload-alert
+    name: "Restart"
+```
+
+## Run it
+
+```bash
+esphome run smartsolar-mppt-esp8266-example-advanced.yaml
+```
+
+See [Build & flash](dev-build-and-flash) for details and the [secrets](dev-installation#secrets) the example needs.

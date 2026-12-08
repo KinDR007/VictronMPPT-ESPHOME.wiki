@@ -20,6 +20,8 @@ The received block was corrupted and has been discarded. Typical causes are a 5 
 
 Every device type sends only a subset of the fields. Flash the [debug configuration](dev-examples-debug) to see which fields your device sends, and compare them with the VE.Direct labels on the [Entities](dev-entities) page.
 
+A field sent as `---` is unknown as well: a BMV that is not synchronised sends it for the state of charge, consumed Ah, time-to-go and history values, a SmartShunt configured as DC monitor for the battery values, and a device without temperature sensor for `T`. Time-to-go `-1` (the battery is not discharging) is unknown too.
+
 </details>
 
 <details><summary>`No valid block for 120 s, sensors set to unknown`</summary>
